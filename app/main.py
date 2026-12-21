@@ -1,5 +1,8 @@
 from fastapi import FastAPI
+
 from app.core.config import get_settings
+from app.core.database import check_database
+from app.core.redis_client import check_redis
 
 settings = get_settings()
 
@@ -15,9 +18,15 @@ app = FastAPI(
 
 @app.get("/health", tags=["system"])
 def health_check() -> dict[str, str]:
-    """Basic liveness check used by local dev, Postman, and PaaS health probes."""
+    """Check API liveness plus PostgreSQL and Redis connectivity."""
+    db_ok = check_database()
+    redis_ok = check_redis()
+    overall = "ok" if (db_ok and redis_ok) else "degraded"
+
     return {
-        "status": "ok",
+        "status": overall,
         "service": settings.app_name,
         "environment": settings.app_env,
+        "database":"connected" if db_ok else "error",
+        "redis":"connected" if redis_ok else "error",
     }
