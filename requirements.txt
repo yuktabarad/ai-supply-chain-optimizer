@@ -16,3 +16,9 @@ redis>=5.1.0
 pandas>=2.2.0
 numpy>=1.26.0
 faker>=28.0.0
+
+# Step 4: ML forecasting, anomaly detection & model persistence
+scikit-learn>=1.5.0
+lightgbm>=4.5.0
+statsmodels>=0.14.2
+joblib>=1.4.2
