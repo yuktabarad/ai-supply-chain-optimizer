@@ -5,6 +5,7 @@ from app.core.database import check_database
 from app.core.redis_client import check_redis
 from app.api.analytics import router as analytics_router
 from app.api.catalog import router as catalog_router
+from app.api.operations import router as operations_router
 
 settings = get_settings()
 
@@ -19,6 +20,7 @@ app = FastAPI(
 
 app.include_router(catalog_router)
 app.include_router(analytics_router)
+app.include_router(operations_router)
 
 
 @app.get("/health", tags=["system"])
