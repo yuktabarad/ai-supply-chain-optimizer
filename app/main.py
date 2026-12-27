@@ -3,6 +3,8 @@ from fastapi import FastAPI
 from app.core.config import get_settings
 from app.core.database import check_database
 from app.core.redis_client import check_redis
+from app.api.analytics import router as analytics_router
+from app.api.catalog import router as catalog_router
 
 settings = get_settings()
 
@@ -14,6 +16,9 @@ app = FastAPI(
         "agentic AI layer grounded in pgvector RAG."
     ),
 )
+
+app.include_router(catalog_router)
+app.include_router(analytics_router)
 
 
 @app.get("/health", tags=["system"])
