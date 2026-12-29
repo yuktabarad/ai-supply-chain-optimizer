@@ -22,3 +22,6 @@ scikit-learn>=1.5.0
 lightgbm>=4.5.0
 statsmodels>=0.14.2
 joblib>=1.4.2
+
+# Step 6: Local embeddings for RAG (384 dims, free, no API key needed)
+sentence-transformers>=3.0.0
