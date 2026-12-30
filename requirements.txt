@@ -25,3 +25,8 @@ joblib>=1.4.2
 
 # Step 6: Local embeddings for RAG (384 dims, free, no API key needed)
 sentence-transformers>=3.0.0
+
+# Step 7: Agentic AI (LangChain + LangGraph + Groq LLM)
+langchain-core>=0.3.0
+langchain-groq>=0.2.0
+langgraph>=0.2.40
