@@ -38,12 +38,22 @@ def get_open_alerts_tool(severity: str = "") -> str:
 
 
 @tool
-def get_stock_health_tool(sku: str = "", warehouse_code: str = "") -> str:
-    """Get deterministic stock health (days of cover, safety stock, ROP, EOQ, status)."""
+def get_stock_health_tool(
+    sku: str = "",
+    warehouse_code: str = "",
+    sort_by: str = "urgent",
+) -> str:
+    """Get stock health (days of cover, ROP, EOQ, on_order, next_arrival_date).
+    sort_by: 'urgent' (lowest cover), 'low_demand' (lowest avg_daily_demand), or 'overstock' (highest cover).
+    """
     with SessionLocal() as db:
         rows = get_stock_health(db, warehouse_code=warehouse_code or None)
         if sku:
             rows = [r for r in rows if r["sku"] == sku.upper()]
+        if sort_by == "low_demand":
+            rows.sort(key=lambda r: r["avg_daily_demand"])
+        elif sort_by == "overstock":
+            rows.sort(key=lambda r: r["days_of_cover"], reverse=True)
     return json.dumps(rows[:10], indent=2)
 
 

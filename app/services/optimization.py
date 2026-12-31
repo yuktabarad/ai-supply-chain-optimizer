@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Inventory, Product, Sale, SupplierProduct, Warehouse
+from app.models import Inventory, Product, Sale, SupplierProduct, Warehouse, POItem, PurchaseOrder
 
 # Standard supply-chain constants
 SERVICE_LEVEL_Z_95 = 1.65   # 95% service level (only 5% stockout risk during lead time)
@@ -144,6 +144,23 @@ def get_stock_health(
     # 4. ABC class per product
     abc_map = get_abc_classification(db)
 
+     # 4b. Incoming stock from OPEN purchase orders (prevents double-ordering!)
+    open_po_rows = db.execute(
+        select(
+            POItem.product_id,
+            PurchaseOrder.warehouse_id,
+            func.sum(POItem.qty_ordered).label("on_order_qty"),
+            func.min(PurchaseOrder.expected_date).label("next_arrival_date"),
+        )
+        .join(PurchaseOrder, PurchaseOrder.id == POItem.purchase_order_id)
+        .where(PurchaseOrder.status == "ordered")
+        .group_by(POItem.product_id, PurchaseOrder.warehouse_id)
+    ).all()
+    on_order_map = {
+        (r.product_id, r.warehouse_id): (int(r.on_order_qty), r.next_arrival_date.isoformat())
+        for r in open_po_rows
+    }
+
     # 5. Fetch inventory joined with product & warehouse
     query = (
         select(Inventory, Product, Warehouse)
@@ -161,6 +178,7 @@ def get_stock_health(
         lead_days = lead_time_map.get(prod.id, 7)
 
         available = max(inv.qty_on_hand - inv.qty_reserved, 0)
+        on_order_qty, next_arrival_date = on_order_map.get(key, (0, None))
         days_of_cover = calculate_days_of_cover(available, avg_daily)
         safety_stock = calculate_safety_stock(std_daily, lead_days)
         rop = calculate_reorder_point(avg_daily, lead_days, safety_stock)
@@ -188,6 +206,8 @@ def get_stock_health(
                 "qty_on_hand": inv.qty_on_hand,
                 "qty_reserved": inv.qty_reserved,
                 "available_qty": available,
+                "on_order_qty": on_order_qty,
+                "next_arrival_date": next_arrival_date,
                 "avg_daily_demand": round(avg_daily, 2),
                 "lead_time_days": lead_days,
                 "days_of_cover": days_of_cover,
