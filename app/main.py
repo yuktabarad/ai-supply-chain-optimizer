@@ -1,4 +1,6 @@
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
 from app.core.database import check_database
@@ -23,6 +25,12 @@ app.include_router(catalog_router)
 app.include_router(analytics_router)
 app.include_router(operations_router)
 app.include_router(agent_router)
+app.mount("/static", StaticFiles(directory="app/static"),
+          name="static")
+
+@app.get("/", include_in_schema=False)
+def serve_dashboard() -> FileResponse:
+    return FileResponse("app/static/index.html")
 
 
 @app.get("/health", tags=["system"])
