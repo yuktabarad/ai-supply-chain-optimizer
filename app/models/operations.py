@@ -84,7 +84,7 @@ class ModelRun(Base):
     train_start_date: Mapped[date] = mapped_column(Date, nullable=False)
     train_end_date: Mapped[date] = mapped_column(Date, nullable=False)
     new_orders_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    mape: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
+    mae: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
     wape: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -101,6 +101,21 @@ class PolicyChunk(Base):
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(384), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+class User(Base):
+    """Employees with role-based approval permissions (planner, manager, director)."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    email: Mapped[str] = mapped_column(String(150), unique=True, nullable=False, index=True)
+    full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    role: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
