@@ -72,7 +72,7 @@ def calculate_supplier_risk(db: Session) -> list[dict[str, Any]]:
         # Single-factor overrides: extreme lateness or defect rate is ALWAYS risky!
         if risk_score >= 55 or defect_rate >= 0.10 or late_rate >= 0.60:
             risk_level = "high"
-        elif risk_score >= 25 or defect_rate >= 0.05 or late_rate >= 0.30:
+        elif risk_score >= 25 or defect_rate > 0.03 or late_rate >= 0.30:
             risk_level = "medium"
         else:
             risk_level = "low"

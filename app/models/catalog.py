@@ -34,7 +34,7 @@ class Warehouse(Base):
 
 
 class Product(Base):
-    """Product catalog mapped from DataCo's 118 unique Product Card Ids."""
+    """Product catalog mapped from DataCo's 87 active SKUs (2015-01 to 2017-09 window)."""
 
     __tablename__ = "products"
 

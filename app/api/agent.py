@@ -77,7 +77,7 @@ def chat_with_assistant(payload: ChatRequest) -> dict[str, Any]:
     ]
 
     tools_used: list[str] = []
-    # Allow up to 3 tool-calling rounds so the LLM never loops infinitely
+    # Allow up to 6 tool-calling rounds so the LLM never loops infinitely
     for _ in range(6):
         reply = llm.invoke(messages)
         messages.append(reply)

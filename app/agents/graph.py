@@ -100,7 +100,7 @@ def monitor_node(state: AgentState) -> dict[str, Any]:
 
 
 def demand_node(state: AgentState) -> dict[str, Any]:
-    """Node 2: Call deterministic LightGBM forecast tool (no LLM math!)."""
+    """Node 2: Call deterministic forecast tool (LightGBM for top 9 SKUs, 28d MA fallback)."""
     fc = json.loads(
         get_demand_forecast_tool.invoke({"sku": state["target_sku"], "horizon_days": 14})
     )
@@ -208,7 +208,7 @@ def validator_node(state: AgentState) -> dict[str, Any]:
 
 
 def _route_after_validation(state: AgentState) -> str:
-    if state["validation_errors"] and state["retries"] <= 2:
+    if state["validation_errors"] and state["retries"] < 2:
         return "planner"
     return "save"
 

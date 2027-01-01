@@ -19,10 +19,14 @@ class Settings(BaseSettings):
 
     # LLM (Groq)
     groq_api_key: str = ""
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
 
     # Auth
     api_key: str = "change_me_in_production"
+
+    # Auth (JWT) 
+    jwt_secret_key: str = "dev-only-change-me-in-production-32bytes"
+    jwt_expire_hours: int = 24
 
     model_config = SettingsConfigDict(
         env_file=".env",
