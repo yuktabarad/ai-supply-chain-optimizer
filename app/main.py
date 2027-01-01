@@ -9,6 +9,7 @@ from app.api.analytics import router as analytics_router
 from app.api.catalog import router as catalog_router
 from app.api.operations import router as operations_router
 from app.api.agent import router as agent_router
+from app.api.purchase_orders import router as purchase_orders_router
 
 settings = get_settings()
 
@@ -25,6 +26,7 @@ app.include_router(catalog_router)
 app.include_router(analytics_router)
 app.include_router(operations_router)
 app.include_router(agent_router)
+app.include_router(purchase_orders_router)
 app.mount("/static", StaticFiles(directory="app/static"),
           name="static")
 

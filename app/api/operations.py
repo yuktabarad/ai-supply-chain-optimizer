@@ -1,13 +1,16 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date, timedelta
 from typing import Any
+import uuid
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models import Alert, Recommendation
+from app.models import Alert, Recommendation, POItem, PurchaseOrder, SupplierProduct
 from app.schemas.supply_chain import AlertStatusUpdate, RecommendationDecision
+from app.core.cache import clear_cache_prefix
 
 router = APIRouter(tags=["operations"])
 
@@ -101,14 +104,73 @@ def decide_recommendation(
     rec = db.get(Recommendation, rec_id)
     if not rec:
         raise HTTPException(status_code=404, detail=f"Recommendation {rec_id} not found.")
+    if rec.status != "pending":
+        raise HTTPException(status_code=400, detail=f"Recommendation already {rec.status}.")
 
     rec.status = payload.status
     rec.approved_by = payload.approved_by
     rec.decided_at = datetime.now(timezone.utc)
+
+    created_po_number: str | None = None
+
+    # Auto-create real PO ONLY after human approval!
+    if (
+        payload.status == "approved"
+        and rec.action_type in ("reorder", "switch_supplier", "expedite")
+        and rec.product_id
+        and rec.warehouse_id
+        and rec.supplier_id
+        and (rec.recommended_qty or 0) > 0
+    ):
+        contract = db.scalar(
+            select(SupplierProduct).where(
+                SupplierProduct.supplier_id == rec.supplier_id,
+                SupplierProduct.product_id == rec.product_id,
+            )
+        )
+        lead_days = contract.lead_time_days if contract else 7
+        unit_price = (
+            contract.unit_price
+            if contract
+            else Decimal(f"{round(float(rec.estimated_cost or 0) / rec.recommended_qty, 2):.2f}")
+        )
+        total_cost = unit_price * rec.recommended_qty
+        today = date.today()
+        created_po_number = f"PO-{today.year}-{uuid.uuid4().hex[:6].upper()}"
+
+        po = PurchaseOrder(
+            po_number=created_po_number,
+            supplier_id=rec.supplier_id,
+            warehouse_id=rec.warehouse_id,
+            status="ordered",
+            ordered_date=today,
+            expected_date=today + timedelta(days=lead_days),
+            received_date=None,
+            total_cost=total_cost,
+            items=[
+                POItem(
+                    product_id=rec.product_id,
+                    qty_ordered=rec.recommended_qty,
+                    qty_received=0,
+                    defect_qty=0,
+                    unit_price=unit_price,
+                )
+            ],
+        )
+        db.add(po)
+
+        if rec.alert_id:
+            alert = db.get(Alert, rec.alert_id)
+            if alert:
+                alert.status = "resolved"
+
     db.commit()
+    clear_cache_prefix("analytics:")
+
     return {
         "id": rec.id,
         "status": rec.status,
         "approved_by": rec.approved_by,
         "decided_at": rec.decided_at.isoformat(),
+        "created_po_number": created_po_number,
     }
