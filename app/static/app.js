@@ -13,6 +13,7 @@ const titles = {
   suppliers: ["Supplier Risk", "Delivery reliability, defect rates, and single-source exposure"],
   alerts: ["Alerts & Approvals", "Review open alerts and approve or reject proposed actions"],
   assistant: ["Analyst Assistant", "Query operational data and run the full recommendation workflow"],
+    orders: ["Purchase Orders", "Track open deliveries, ETAs, and receive incoming shipments"],
 };
 
 function esc(value) {
@@ -59,6 +60,9 @@ function statusBadge(status) {
     pending: ["badge-blue", "Pending"],
     approved: ["badge-green", "Approved"],
     rejected: ["badge-gray", "Rejected"],
+    ordered: ["badge-blue", "In Transit"],
+    received: ["badge-green", "Received"],
+    late: ["badge-amber", "Received Late"],
   };
   const [cls, label] = map[status] || ["badge-gray", status];
   return `<span class="badge ${cls}">${esc(label)}</span>`;
@@ -80,6 +84,9 @@ function switchView(view) {
   if (view === "alerts") {
     loadRecommendations();
     loadAlerts();
+  }
+    if (view === "orders") {
+    loadPurchaseOrders();
   }
 }
 
@@ -178,6 +185,8 @@ function renderUrgentTable() {
       <td class="px-4 py-2.5 text-right num">${r.available_qty}</td>
       <td class="px-4 py-2.5 text-right num font-medium ${r.days_of_cover < r.lead_time_days ? "text-red-700" : ""}">${r.days_of_cover}d</td>
       <td class="px-4 py-2.5 text-right num text-slate-500">${r.lead_time_days}d</td>
+      <td class="px-4 py-2.5 text-right num ${r.on_order_qty > 0 ? "text-blue-700 font-medium" : "text-slate-400"}">${r.on_order_qty > 0 ? r.on_order_qty : "—"}</td>
+      <td class="px-4 py-2.5 text-xs ${r.next_arrival_date ? "text-blue-700 font-medium" : "text-slate-400"}">${esc(r.next_arrival_date || "—")}</td>
       <td class="px-4 py-2.5">${statusBadge(r.status)}</td>
     </tr>
   `).join("");
@@ -204,6 +213,8 @@ function renderInventoryTable() {
       <td class="px-4 py-2"><span class="badge badge-gray">${esc(r.abc_class)}</span></td>
       <td class="px-4 py-2 text-slate-600">${esc(r.warehouse_code)}</td>
       <td class="px-4 py-2 text-right num">${r.available_qty}</td>
+      <td class="px-4 py-2 text-right num ${r.on_order_qty > 0 ? "text-blue-700 font-medium" : "text-slate-400"}">${r.on_order_qty > 0 ? r.on_order_qty : "—"}</td>
+      <td class="px-4 py-2 text-xs ${r.next_arrival_date ? "text-blue-700 font-medium" : "text-slate-400"}">${esc(r.next_arrival_date || "—")}</td>
       <td class="px-4 py-2 text-right num">${r.avg_daily_demand}</td>
       <td class="px-4 py-2 text-right num font-medium ${r.days_of_cover < r.lead_time_days ? "text-red-700" : r.days_of_cover > 90 ? "text-amber-700" : "text-emerald-700"}">${r.days_of_cover}d</td>
       <td class="px-4 py-2 text-right num">${r.reorder_point}</td>
@@ -309,10 +320,15 @@ async function loadRecommendations() {
         </div>
         <div class="text-xs text-slate-500 num">
           Qty: <strong>${r.recommended_qty ?? 0}</strong> &nbsp;|&nbsp;
-          Est. Cost: <strong>${r.estimated_cost != null ? `$${Number(r.estimated_cost).toLocaleString()}` : "—"}</strong>
+          Est. Cost: <strong>${r.estimated_cost != null ? `$${Number(r.estimated_cost).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`: "-"}</strong>
         </div>
       </div>
       <p class="text-sm text-slate-700 leading-relaxed">${esc(r.rationale)}</p>
+      <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-slate-700">
+        <span><strong>Product:</strong> ${esc(r.sku || "—")} ${r.product_name ? `— ${esc(r.product_name)}` : ""}</span>
+        <span><strong>Warehouse:</strong> ${esc(r.warehouse_code || "—")}</span>
+        <span><strong>Supplier:</strong> ${esc(r.supplier_name || "—")}</span>
+      </div>
       <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
         <div class="text-xs text-slate-500">Policy basis: <span class="font-medium text-slate-700">${esc(r.policy_citation || "—")}</span></div>
         ${r.status === "pending" ? `
@@ -330,11 +346,15 @@ window.decideRec = async function (id, status) {
   const who = prompt(`Enter your name to mark Recommendation #${id} as ${status}:`, "Supply Chain Manager");
   if (!who) return;
   try {
-    await api(`/recommendations/${id}`, {
+    const res = await api(`/recommendations/${id}`, {
       method: "PATCH",
       body: JSON.stringify({ status, approved_by: who }),
     });
-    showToast(`Recommendation #${id} marked ${status}.`);
+    showToast(
+      res.created_po_number
+        ? `Approved! Created ${res.created_po_number} (visible in Purchase Orders).`
+        : `Recommendation #${id} marked ${status}.`
+    );
     loadRecommendations();
     loadDashboard();
   } catch (err) {
@@ -426,6 +446,99 @@ async function runAnalysis() {
   }
 }
 
+/* ---------- Purchase Orders View ---------- */
+let openPOsCache = [];
+let activeReceivePO = null;
+
+async function loadPurchaseOrders() {
+  const st = document.getElementById("po-status-filter").value;
+  try {
+    const pos = await api(`/purchase-orders?limit=100${st ? `&status=${st}` : ""}`);
+    openPOsCache = pos;
+    document.getElementById("po-count").textContent = `${pos.length} orders`;
+    document.getElementById("po-table-body").innerHTML = pos.length
+      ? pos.map((po) => {
+          const itemSummary = po.items
+            .map((i) => `${esc(i.sku)} × ${i.qty_ordered}${i.defect_qty ? ` (${i.defect_qty} def)` : ""}`)
+            .join(", ");
+          const etaNote = po.status === "ordered" && po.days_until_arrival != null
+            ? `<div class="text-xs text-slate-400">${po.days_until_arrival >= 0 ? `in ${po.days_until_arrival}d` : `${Math.abs(po.days_until_arrival)}d overdue`}</div>`
+            : "";
+          return `
+            <tr>
+              <td class="px-4 py-2.5 font-medium num">${esc(po.po_number)}</td>
+              <td class="px-4 py-2.5 text-slate-700">${esc(po.supplier_name)}</td>
+              <td class="px-4 py-2.5 text-slate-600">${esc(po.warehouse_code)}</td>
+              <td class="px-4 py-2.5 text-xs text-slate-700">${itemSummary}</td>
+              <td class="px-4 py-2.5 text-xs num text-slate-500">${esc(po.ordered_date)}</td>
+              <td class="px-4 py-2.5 text-xs num font-medium">${esc(po.expected_date)}${etaNote}</td>
+              <td class="px-4 py-2.5 text-right num font-medium">$${Number(po.total_cost).toLocaleString()}</td>
+              <td class="px-4 py-2.5">${statusBadge(po.status)}</td>
+              <td class="px-4 py-2.5 text-right">
+                ${po.status === "ordered"
+                  ? `<button onclick="openReceiveModal(${po.id})" class="px-2.5 py-1 text-xs bg-emerald-700 hover:bg-emerald-800 text-white rounded-md font-medium">Mark Received</button>`
+                  : `<span class="text-xs text-slate-400">${esc(po.received_date || "")}</span>`}
+              </td>
+            </tr>`;
+        }).join("")
+      : `<tr><td colspan="9" class="px-4 py-6 text-center text-sm text-slate-500">No purchase orders in this status.</td></tr>`;
+  } catch (err) {
+    showToast(`Failed to load POs: ${err.message}`, true);
+  }
+}
+
+window.openReceiveModal = function (poId) {
+  const po = openPOsCache.find((p) => p.id === poId);
+  if (!po) return;
+  activeReceivePO = po;
+  document.getElementById("receive-title").textContent = `Receive ${po.po_number} (${po.supplier_name})`;
+  document.getElementById("receive-items").innerHTML = po.items.map((item) => `
+    <div class="border border-slate-200 rounded-md p-3 space-y-2">
+      <div class="text-sm font-medium text-slate-800">${esc(item.sku)} — ${esc(item.product_name)} <span class="text-xs text-slate-500">(Ordered: ${item.qty_ordered})</span></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs text-slate-600">Qty Received</label>
+          <input data-item-id="${item.po_item_id}" data-field="qty_received" type="number" min="0" value="${item.qty_ordered}" class="w-full mt-0.5 px-2.5 py-1.5 text-sm border border-slate-300 rounded-md num" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-600">Defective Qty</label>
+          <input data-item-id="${item.po_item_id}" data-field="defect_qty" type="number" min="0" value="0" class="w-full mt-0.5 px-2.5 py-1.5 text-sm border border-slate-300 rounded-md num" />
+        </div>
+      </div>
+    </div>`).join("");
+  document.getElementById("receive-modal").classList.remove("hidden");
+};
+
+function closeReceiveModal() {
+  document.getElementById("receive-modal").classList.add("hidden");
+  activeReceivePO = null;
+}
+
+async function submitReceivePO() {
+  if (!activeReceivePO) return;
+  const items = activeReceivePO.items.map((item) => {
+    const recInput = document.querySelector(`input[data-item-id="${item.po_item_id}"][data-field="qty_received"]`);
+    const defInput = document.querySelector(`input[data-item-id="${item.po_item_id}"][data-field="defect_qty"]`);
+    return {
+      po_item_id: item.po_item_id,
+      qty_received: parseInt(recInput.value || "0", 10),
+      defect_qty: parseInt(defInput.value || "0", 10),
+    };
+  });
+  try {
+    const res = await api(`/purchase-orders/${activeReceivePO.id}/receive`, {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    });
+    closeReceiveModal();
+    showToast(`Received ${res.po_number}: +${res.good_units_added} good units added (${res.defects_quarantined} defects quarantined).`);
+    loadPurchaseOrders();
+    loadDashboard();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
 /* ---------- Events ---------- */
 document.querySelectorAll(".nav-btn").forEach((btn) =>
   btn.addEventListener("click", () => switchView(btn.dataset.view))
@@ -462,5 +575,8 @@ document.getElementById("btn-refresh-alerts").addEventListener("click", async ()
     showToast(err.message, true);
   }
 });
+document.getElementById("po-status-filter").addEventListener("change", loadPurchaseOrders);
+document.getElementById("btn-cancel-receive").addEventListener("click", closeReceiveModal);
+document.getElementById("btn-confirm-receive").addEventListener("click", submitReceivePO);
 
 loadDashboard();

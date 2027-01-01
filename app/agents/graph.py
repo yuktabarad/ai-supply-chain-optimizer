@@ -151,6 +151,7 @@ STRICT RULES:
 - Respect MOQ and cite the exact policy filename(s) in policy_citation (e.g. 'stockout_playbook.md, procurement_approval_policy.md').
 - If status is 'overstock', recommend 'discount' or 'transfer' with qty 0.
 - Do NOT calculate total PO cost or approval tier in your head; describe the order quantity and supplier choice, and let the Validator append the exact cost and approval tier.
+- NEVER copy order quantities from policy worked examples; always calculate order need from stock_data (reorder_point, eoq) and forecast_data.
 {feedback}
 
 ALERT: {state['alert_summary']}

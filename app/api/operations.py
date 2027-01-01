@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models import Alert, Recommendation, POItem, PurchaseOrder, SupplierProduct
+from app.models import Alert, Recommendation, POItem, PurchaseOrder, SupplierProduct, Product, Supplier, Warehouse
 from app.schemas.supply_chain import AlertStatusUpdate, RecommendationDecision
 from app.core.cache import clear_cache_prefix
 
@@ -68,17 +68,27 @@ def list_recommendations(
     status: str | None = None,
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    q = select(Recommendation).order_by(Recommendation.created_at.desc())
+    q = (
+        select(Recommendation, Product, Warehouse, Supplier)
+        .outerjoin(Product, Product.id == Recommendation.product_id)
+        .outerjoin(Warehouse, Warehouse.id == Recommendation.warehouse_id)
+        .outerjoin(Supplier, Supplier.id == Recommendation.supplier_id)
+        .order_by(Recommendation.created_at.desc())
+    )
     if status:
         q = q.where(Recommendation.status == status)
-    rows = db.scalars(q).all()
+    rows = db.execute(q).all()
     return [
         {
             "id": r.id,
             "alert_id": r.alert_id,
             "product_id": r.product_id,
+            "sku": p.sku if p else None,
+            "product_name": p.name if p else None,
             "warehouse_id": r.warehouse_id,
+            "warehouse_code": w.code if w else None,
             "supplier_id": r.supplier_id,
+            "supplier_name": s.name if s else None,
             "action_type": r.action_type,
             "recommended_qty": r.recommended_qty,
             "estimated_cost": float(r.estimated_cost) if r.estimated_cost is not None else None,
@@ -91,7 +101,7 @@ def list_recommendations(
             "created_at": r.created_at.isoformat(),
             "decided_at": r.decided_at.isoformat() if r.decided_at else None,
         }
-        for r in rows
+        for r, p, w, s in rows
     ]
 
 

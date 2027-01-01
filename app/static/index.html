@@ -37,6 +37,7 @@
       <button class="nav-btn" data-view="forecasts">Demand Forecasts</button>
       <button class="nav-btn" data-view="suppliers">Supplier Risk</button>
       <button class="nav-btn" data-view="alerts">Alerts &amp; Approvals</button>
+            <button class="nav-btn" data-view="orders">Purchase Orders</button>
       <button class="nav-btn" data-view="assistant">Analyst Assistant</button>
     </nav>
 
@@ -133,6 +134,8 @@
                 <th class="px-4 py-2.5 text-right">Available</th>
                 <th class="px-4 py-2.5 text-right">Days Cover</th>
                 <th class="px-4 py-2.5 text-right">Lead Time</th>
+                <th class="px-4 py-2.5 text-right">On Order</th>
+                <th class="px-4 py-2.5">Next Arrival</th>
                 <th class="px-4 py-2.5">Status</th>
               </tr></thead>
               <tbody id="overview-urgent-body" class="divide-y divide-slate-100"></tbody>
@@ -172,6 +175,8 @@
                 <th class="px-4 py-2.5">ABC</th>
                 <th class="px-4 py-2.5">Warehouse</th>
                 <th class="px-4 py-2.5 text-right">Available</th>
+                <th class="px-4 py-2.5 text-right">On Order</th>
+                <th class="px-4 py-2.5">Next Arrival</th>
                 <th class="px-4 py-2.5 text-right">Avg/Day</th>
                 <th class="px-4 py-2.5 text-right">Days Cover</th>
                 <th class="px-4 py-2.5 text-right">ROP</th>
@@ -294,6 +299,41 @@
         </div>
       </section>
 
+            <!-- 5b. PURCHASE ORDERS -->
+      <section id="view-orders" class="hidden space-y-4">
+        <div class="card p-4 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <label class="text-sm text-slate-600">Status</label>
+            <select id="po-status-filter" class="px-3 py-1.5 text-sm border border-slate-300 rounded-md bg-white">
+              <option value="ordered" selected>Open / In Transit</option>
+              <option value="received">Received On Time</option>
+              <option value="late">Received Late</option>
+              <option value="">All</option>
+            </select>
+          </div>
+          <span id="po-count" class="text-xs text-slate-500"></span>
+        </div>
+
+        <div class="card overflow-hidden">
+          <div class="overflow-x-auto max-h-[560px]">
+            <table class="w-full text-sm text-left">
+              <thead class="sticky top-0"><tr>
+                <th class="px-4 py-2.5">PO #</th>
+                <th class="px-4 py-2.5">Supplier</th>
+                <th class="px-4 py-2.5">Warehouse</th>
+                <th class="px-4 py-2.5">Items</th>
+                <th class="px-4 py-2.5">Ordered</th>
+                <th class="px-4 py-2.5">Expected ETA</th>
+                <th class="px-4 py-2.5 text-right">Total Cost</th>
+                <th class="px-4 py-2.5">Status</th>
+                <th class="px-4 py-2.5 text-right">Action</th>
+              </tr></thead>
+              <tbody id="po-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- 6. ANALYST ASSISTANT -->
       <section id="view-assistant" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="card p-5 flex flex-col h-[540px]">
@@ -338,6 +378,21 @@
     </main>
   </div>
 
-  <script src="/static/app.js"></script>
+    <!-- Receive Shipment Modal -->
+  <div id="receive-modal" class="hidden fixed inset-0 bg-slate-900/40 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-lg border border-slate-200 shadow-lg w-full max-w-lg p-5 space-y-4">
+      <div>
+        <h3 id="receive-title" class="text-base font-semibold text-slate-900">Receive Purchase Order</h3>
+        <p class="text-xs text-slate-500 mt-0.5">Only good units (received − defects) are added to warehouse stock.</p>
+      </div>
+      <div id="receive-items" class="space-y-3"></div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button id="btn-cancel-receive" class="px-3 py-1.5 text-sm border border-slate-300 rounded-md text-slate-700 hover:bg-slate-50">Cancel</button>
+        <button id="btn-confirm-receive" class="px-3 py-1.5 text-sm bg-emerald-700 hover:bg-emerald-800 text-white rounded-md font-medium">Confirm Receipt</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=3"></script>
 </body>
 </html>
